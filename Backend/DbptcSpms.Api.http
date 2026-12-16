@@ -1,0 +1,395 @@
+@host = http://localhost:5207
+@token = PASTE_ACCESS_TOKEN_HERE
+@adminUsername = sysadmin
+@adminPassword = CHANGE_ME_ADMIN_PASSWORD
+
+### 1. Health & OpenAPI Check
+GET {{host}}/health
+Accept: application/json
+
+###
+GET {{host}}/swagger/v1/swagger.json
+Accept: application/json
+
+### 2. Authentication & Password Policy Flow
+# Login (SysAdmin must change password on first seeded login)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "{{adminUsername}}",
+  "password": "{{adminPassword}}"
+}
+
+###
+GET {{host}}/api/auth/me
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/auth/change-password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "currentPassword": "{{adminPassword}}",
+  "newPassword": "NewStrongPassword123!"
+}
+
+###
+POST {{host}}/api/auth/password-reset-requests
+Content-Type: application/json
+
+{
+  "username": "store_officer1",
+  "role": "STORE_OFFICER",
+  "fatherName": "Kebede"
+}
+
+### 3. System Admin & Security Settings (/api/admin)
+GET {{host}}/api/admin/security-settings
+Authorization: Bearer {{token}}
+
+###
+PUT {{host}}/api/admin/security-settings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "passwordExpiryDays": 90,
+  "maxLoginAttempts": 5,
+  "minRejectionWordCount": 50,
+  "tempPasswordValidityHours": 24
+}
+
+###
+GET {{host}}/api/admin/audit-logs?page=0&size=20
+Authorization: Bearer {{token}}
+
+### 4. Organization: Departments, Streams & Users (/api/departments, /api/streams, /api/users)
+POST {{host}}/api/departments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "code": "ICT",
+  "name": "Information and Communication Technology",
+  "description": "ICT and Software Engineering Trades",
+  "staffCount": 24,
+  "active": true
+}
+
+###
+POST {{host}}/api/streams
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "departmentId": 1,
+  "code": "WEB",
+  "name": "Web Development & Database Administration",
+  "description": "Level IV Web & DB Stream",
+  "active": true
+}
+
+###
+POST {{host}}/api/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "username": "store_officer1",
+  "email": "store1@dbptc.edu.et",
+  "password": "StorePassword123!",
+  "fullName": "Abebe Kebede",
+  "fatherName": "Kebede",
+  "role": "STORE_OFFICER",
+  "departmentId": null,
+  "streamId": null
+}
+
+### 5. Shelves & Dean Approval Workflow (/api/shelves)
+# Step A: Store Officer creates shelf -> DRAFT
+POST {{host}}/api/shelves
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "shelfCode": "SH-A01",
+  "name": "Main Store Rack A1",
+  "location": "Central Store Room 1",
+  "description": "Consumables and IT equipment rack",
+  "capacity": 500
+}
+
+###
+# Step B: Store Officer submits shelf -> PENDING_APPROVAL
+POST {{host}}/api/shelves/1/submit
+Authorization: Bearer {{token}}
+
+###
+# Step C: Dean reviews shelf (APPROVE | REJECT | RETURN_FOR_CORRECTION)
+POST {{host}}/api/shelves/1/review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "APPROVE",
+  "comment": "Approved for central store storage."
+}
+
+###
+# Step D: Store Officer activates APPROVED shelf -> ACTIVE
+POST {{host}}/api/shelves/1/activate
+Authorization: Bearer {{token}}
+
+### 6. Item Categories, Catalog, Model 19 Receiving & Inventory (/api/items, /api/receiving, /api/inventory)
+POST {{host}}/api/items/categories
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "code": "CONS-OFF",
+  "name": "Office Consumables",
+  "itemType": "CONSUMABLE",
+  "description": "Stationery and printing supplies"
+}
+
+###
+POST {{host}}/api/items
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "categoryId": 1,
+  "itemCode": "PAP-A4",
+  "name": "A4 Printing Paper (Ream)",
+  "description": "80gsm white A4 paper",
+  "unitOfMeasure": "Ream",
+  "itemType": "CONSUMABLE",
+  "reorderLevel": 20,
+  "standardUnitCost": 450.00,
+  "depreciationRate": null,
+  "usefulLifeYears": null,
+  "active": true
+}
+
+###
+# Model 19 Goods Receiving (updates InventoryStock, BinCard, and StockRecordCard)
+POST {{host}}/api/receiving
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "voucherNumber": "M19-2026-0001",
+  "purchaseRequisitionId": null,
+  "supplierName": "Ethio Stationery Trading PLC",
+  "invoiceNumber": "INV-9001",
+  "deliveryNoteNumber": "DN-441",
+  "receivedDate": "2026-12-15",
+  "remarks": "Verified quantity and package condition",
+  "items": [
+    {
+      "itemId": 1,
+      "shelfId": 1,
+      "quantityReceived": 100,
+      "unitCost": 450.00,
+      "batchNumber": "B2026-12",
+      "expiryDate": null,
+      "remarks": "Good condition"
+    }
+  ]
+}
+
+###
+GET {{host}}/api/inventory?page=0&size=20
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/inventory/bin-cards?itemId=1&shelfId=1
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/inventory/stock-record-cards?itemId=1
+Authorization: Bearer {{token}}
+
+### 7. Requisition & Approval Workflow (/api/requisitions, /api/approvals, /api/issuing)
+# Stream / Shop Assistant creates & submits requisition
+POST {{host}}/api/requisitions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "requisitionType": "MATERIAL",
+  "purpose": "Semester lab and assessment printing supplies",
+  "neededByDate": "2026-12-20",
+  "submitImmediately": true,
+  "items": [
+    {
+      "itemId": 1,
+      "requestedQuantity": 10,
+      "remarks": "Urgent for final exams"
+    }
+  ]
+}
+
+###
+# Department Head reviews & forwards to Dean
+POST {{host}}/api/approvals/requisitions/1/department-review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "FORWARD",
+  "adjustments": null,
+  "comment": "Reviewed and forwarded to Dean."
+}
+
+###
+# Dean approves requisition
+POST {{host}}/api/approvals/requisitions/1/dean-decision
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "APPROVE",
+  "adjustments": null,
+  "comment": "Approved within departmental allocation."
+}
+
+###
+# Store Officer checks availability -> Finance verifies & authorizes issuance
+POST {{host}}/api/approvals/requisitions/1/availability-check
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "comment": "Stock confirmed on SH-A01."
+}
+
+###
+POST {{host}}/api/approvals/requisitions/1/finance-verify
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "comment": "Budget and quota verified."
+}
+
+###
+POST {{host}}/api/approvals/requisitions/1/finance-authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "comment": "Authorized for Model 22 issuance."
+}
+
+###
+# Store Officer issues goods via Model 22 (supports partial issuance)
+POST {{host}}/api/issuing
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "voucherNumber": "M22-2026-0001",
+  "requisitionId": 1,
+  "issuedToUserId": null,
+  "issueDate": "2026-12-15",
+  "remarks": "Issued 10 reams",
+  "items": [
+    {
+      "requisitionItemId": 1,
+      "shelfId": 1,
+      "quantityIssued": 10,
+      "remarks": "Collected in full"
+    }
+  ]
+}
+
+### 8. Assets, Workshop, Clearances, Technical Inspection & Disposals
+POST {{host}}/api/assets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assetTag": "DBPTC-ICT-0001",
+  "serialNumber": "SN-DELL-88412",
+  "itemId": 2,
+  "receivingItemId": null,
+  "shelfId": 1,
+  "acquisitionDate": "2026-12-15",
+  "acquisitionCost": 45000.00,
+  "salvageValue": 2250.00,
+  "usefulLifeYears": 5,
+  "condition": "NEW",
+  "notes": "Dell Latitude training laptop"
+}
+
+###
+POST {{host}}/api/workshop/requests
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "borrowerType": "STUDENT",
+  "borrowerName": "Dawit Bekele",
+  "borrowerIdNumber": "DBPTC-2026-019",
+  "itemId": 2,
+  "assetId": 1,
+  "quantityRequested": 1,
+  "expectedReturnDate": "2026-12-16",
+  "issueImmediately": true,
+  "remarks": "Daily workshop lab session"
+}
+
+###
+GET {{host}}/api/clearances/employees/1/user-card
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/technical-inspections/new-purchase
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "purchaseRequisitionId": null,
+  "goodsReceivingVoucherId": 1,
+  "itemId": 2,
+  "inspectionDate": "2026-12-15",
+  "specificationVerified": true,
+  "qualityPassed": true,
+  "outcome": "ACCEPTED",
+  "technicalReport": "Hardware matches technical specification and passes power-on diagnostics."
+}
+
+### 9. Monthly Consumable Planning, Reports & PDF Export (/api/planning, /api/reports)
+POST {{host}}/api/planning/standards
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "itemId": 1,
+  "quantityPerStaff": 2.0,
+  "effectiveFrom": "2026-12-01",
+  "effectiveTo": null,
+  "active": true
+}
+
+###
+POST {{host}}/api/planning/calculate
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "planYear": 2026,
+  "planMonth": 12,
+  "departmentId": 1
+}
+
+###
+GET {{host}}/api/reports/dashboard
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/reports/pdf/store-inventory
+Authorization: Bearer {{token}}
